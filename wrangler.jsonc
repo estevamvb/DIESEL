@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Vira parte do endereço de testes: https://diesel.<sua-conta>.workers.dev
+  "name": "diesel",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist-cloudflare",
+    "binding": "ASSETS",
+    // Tudo passa pelo porteiro (worker/), menos a tela de entrada.
+    "run_worker_first": ["/*", "!/conta/*"]
+  },
+  "vars": {
+    // Os valores de Supabase e Turnstile abaixo são públicos por natureza.
+    // Nunca coloque aqui a "secret key" do Supabase: o projeto não precisa dela.
+    "SUPABASE_URL": "",
+    "SUPABASE_PUBLISHABLE_KEY": "",
+    // Opcional: proteção contra robôs no cadastro (Cloudflare Turnstile).
+    "TURNSTILE_SITE_KEY": "",
+    // Opcional: ".seudominio.com.br" faz um só login valer para todos os jogos
+    // hospedados em subdomínios desse domínio.
+    "COOKIE_DOMAIN": ""
+  }
+}

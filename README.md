@@ -42,6 +42,11 @@ O Vite exibirá no terminal o endereço local para abrir no navegador.
 | `npm run preview` | Serve localmente a versão de produção já compilada. |
 | `npm run lint` | Executa o Oxlint. |
 | `npm test` | Testa as regras e simula partidas completas. |
+| `npm run build:cloudflare` | Gera a versão com login em `dist-cloudflare/`. |
+| `npm run dev:cloudflare` | Executa localmente a versão com login. |
+| `npm run deploy:cloudflare` | Publica a versão com login na Cloudflare. |
+
+Para publicar com cadastro de jogadores, siga [docs/publicar-na-cloudflare.md](docs/publicar-na-cloudflare.md).
 
 Para validar a versão de produção:
 
@@ -62,6 +67,8 @@ npm run preview
 - `src/game/`: regras, estado, dados de cartas e pontuação das combinações.
 - `src/ui/`: telas e componentes da interface.
 - `src/App.tsx`: menu, tabuleiro e integração do jogo com a interface.
+- `worker/`: porteiro que exige login na versão da Cloudflare.
+- `conta/`: tela de entrada, cadastro e troca de senha.
 - `public/cards/`: imagens das cartas de facções, objetivos e unidades militares.
 
 ## Observação

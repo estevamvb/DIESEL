@@ -1493,6 +1493,12 @@ function Lobby({ onStart, reveal }: { onStart: (o: GameOptions) => void; reveal:
       <label><input type="checkbox" checked={asymmetric} onChange={(e) => setAsymmetric(e.target.checked)} /> Facções assimétricas</label>
 
       <button onClick={start}>Iniciar partida</button>
+      {/* Só existe na versão com login (npm run build:cloudflare). */}
+      {import.meta.env.MODE === 'cloudflare' && (
+        <form method="post" action="/api/sair">
+          <button type="submit" className="lobby-logout">Sair da conta</button>
+        </form>
+      )}
     </div>
   );
 }

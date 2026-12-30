@@ -897,6 +897,18 @@ button:disabled {
   box-shadow: var(--glow-brass), var(--shadow-md);
 }
 
+.lobby .lobby-logout,
+.lobby .lobby-logout:hover:not(:disabled) {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--parchment-dim);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  text-transform: none;
+  text-decoration: underline;
+}
+
 /* =========================================================
    DESKTOP — tabuleiro/mesa sem scroll (>1100px)
    ========================================================= */

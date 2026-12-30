@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#070705" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Entrar · D.I.E.S.E.L.</title>
+    <link rel="stylesheet" href="./conta.css" />
+  </head>
+  <body>
+    <main>
+      <h1>D.I.E.S.E.L.</h1>
+      <h2 id="titulo">Entrar</h2>
+      <p id="texto"></p>
+      <form id="formulario">
+        <label id="campo-email">E-mail
+          <input name="email" type="email" autocomplete="email" required />
+        </label>
+        <label id="campo-senha">Senha
+          <input name="senha" type="password" minlength="8" required />
+        </label>
+        <div id="turnstile"></div>
+        <button id="enviar" type="submit">Entrar</button>
+      </form>
+      <p id="aviso" role="status" aria-live="polite"></p>
+      <nav id="links"></nav>
+      <noscript>Ative o JavaScript para entrar na conta.</noscript>
+    </main>
+    <script type="module" src="./conta.ts"></script>
+  </body>
+</html>
