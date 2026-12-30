@@ -6,9 +6,6 @@ import { Local } from 'boardgame.io/multiplayer';
 import {
   createDiesel,
   totalPlayers,
-  validateModify,
-  validateSetValue,
-  validateSwap,
   conflictThreshold,
   isCardForbidden,
   totalPV,
@@ -22,9 +19,6 @@ import {
   CARD_BACKS,
 } from './game/data';
 import {
-  MAX_VALUE,
-  MIN_VALUE,
-  MILITARY_TYPES,
   TYPE_LABEL,
 } from './game/combos';
 import SetupIntro from './ui/SetupIntro';
@@ -33,6 +27,7 @@ import VictoryModal from './ui/VictoryModal';
 import SplashScreen from './ui/SplashScreen';
 import DominioPanel from './ui/DominioPanel';
 import SupremaciaModal from './ui/SupremaciaModal';
+import AbilityOptions from './ui/AbilityOptions';
 import ManualModal from './ui/ManualModal';
 import {
   BF_ZOOM_MAX,
@@ -343,24 +338,13 @@ function MobileReinforceModal({
 }
 
 function MobileModifyModal({
-  G, moves, playerID, slot, onClose,
+  G, moves, playerID, onClose,
 }: {
   G: any;
   moves: any;
   playerID: string;
-  slot: any;
   onClose: () => void;
 }) {
-  const me = G.players[playerID];
-  const myAtts: { att: any; idx: number }[] = slot.attachments
-    .map((att: any, idx: number) => ({ att, idx }))
-    .filter(({ att }: any) => att.playerId === playerID);
-
-  const allValues = Array.from(
-    { length: MAX_VALUE - MIN_VALUE + 1 },
-    (_, i) => MIN_VALUE + i,
-  );
-
   return (
     <div className="mob-modal-overlay" onClick={onClose}>
       <div className="mob-modal" onClick={(e) => e.stopPropagation()}>
@@ -369,95 +353,22 @@ function MobileModifyModal({
           <button className="mob-close" onClick={onClose} aria-label="Fechar">✕</button>
         </header>
         <p className="mob-hint">
-          Escolha <strong>uma</strong> ação para uma das suas cartas:
+          Use <strong>uma habilidade de cada origem</strong>, na ordem que preferir:
         </p>
 
-        {myAtts.map(({ att, idx }) => {
-          const base = MILITARY_BY_ID[att.cardId];
-          const curType: MilitaryType = att.typeOverride ?? base.type;
-          const curValue = base.value + att.valueMod;
-
-          const canPlus = validateModify(G, playerID, att, slot, 'plus');
-          const canMinus = validateModify(G, playerID, att, slot, 'minus');
-          const typeTargets = MILITARY_TYPES.filter(
-            (t) => t !== curType && validateModify(G, playerID, att, slot, 'type', t),
-          );
-          const valueTargets = allValues.filter(
-            (v) => v !== curValue && validateSetValue(G, playerID, att, slot, v),
-          );
-          const canSwap = me.hand.length > 0 && me.objectivesWon.includes('obj_10');
-          const handOptions = canSwap
-            ? me.hand.filter((id: string) => validateSwap(G, playerID, att, slot, id))
-            : [];
-
-          if (
-            !canPlus && !canMinus &&
-            typeTargets.length === 0 &&
-            valueTargets.length === 0 &&
-            handOptions.length === 0
-          ) return null;
-
-          return (
-            <div className="mob-mod-card" key={idx}>
-              <img src={base.image} alt={base.name} draggable={false} />
-              <div className="mob-mod-options">
-                {canPlus && (
-                  <button onClick={() => { moves.modifyCard(idx, 'plus'); onClose(); }}>
-                    +1
-                  </button>
-                )}
-                {canMinus && (
-                  <button onClick={() => { moves.modifyCard(idx, 'minus'); onClose(); }}>
-                    −1
-                  </button>
-                )}
-                {typeTargets.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => { moves.modifyCard(idx, 'type', t); onClose(); }}
-                  >
-                    → {TYPE_LABEL[t]}
-                  </button>
-                ))}
-                {valueTargets.length > 0 && (
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      if (v) { moves.setCardValue(idx, v); onClose(); }
-                    }}
-                  >
-                    <option value="">= Valor…</option>
-                    {valueTargets.map((v) => (
-                      <option key={v} value={v}>{v}</option>
-                    ))}
-                  </select>
-                )}
-                {handOptions.length > 0 && (
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      if (id) { moves.swapWithHand(idx, id); onClose(); }
-                    }}
-                  >
-                    <option value="">↻ Trocar por…</option>
-                    {handOptions.map((id: string) => (
-                      <option key={id} value={id}>{MILITARY_BY_ID[id].name}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        <AbilityOptions
+          G={G}
+          playerID={playerID}
+          onUse={(action) => moves.useAbility(action)}
+          classes={{ row: 'mob-mod-card', options: 'mob-mod-options' }}
+        />
 
         <button
           className="mob-btn mob-btn-ghost"
           style={{ marginTop: 8 }}
           onClick={() => { moves.passModify(); onClose(); }}
         >
-          Não modificar
+          Concluir
         </button>
       </div>
     </div>
@@ -784,17 +695,6 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
     !iAmAutoma && isStuck(G, playerID);
 
   const contested = G.pendingConfront ? OBJECTIVE_BY_ID[G.pendingConfront] : null;
-  const confrontSlot = G.pendingConfront
-    ? G.battlefield.find((s: any) => s.objectiveId === G.pendingConfront)
-    : null;
-
-  const myModifiable: { att: any; idx: number }[] =
-    canModify && confrontSlot
-      ? confrontSlot.attachments
-          .map((att: any, idx: number) => ({ att, idx }))
-          .filter(({ att }: any) => att.playerId === playerID)
-      : [];
-
   const clearSelection = () => setSelected(null);
 
   const handTarget = (): Box | null => {
@@ -916,11 +816,6 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
   const confrontKey = G.lastConfront
     ? `${G.lastConfront.objectiveId}-${G.lastConfront.winnerId}-${G.lastConfront.participants.length}`
     : 'none';
-
-  const allValues = Array.from(
-    { length: MAX_VALUE - MIN_VALUE + 1 },
-    (_, i) => MIN_VALUE + i,
-  );
 
   /* ================================================================ */
   /* MOBILE — render alternativo (mesma lógica, layout simplificado)  */
@@ -1169,7 +1064,7 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
                 className="mob-btn mob-btn-ghost"
                 onClick={() => moves.passModify()}
               >
-                Não modificar
+                Concluir
               </button>
             </div>
           )}
@@ -1196,12 +1091,11 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
             onClose={() => setMobileReinforceOpen(false)}
           />
         )}
-        {mobileModifyOpen && confrontSlot && (
+        {mobileModifyOpen && canModify && (
           <MobileModifyModal
             G={G}
             moves={moves}
             playerID={playerID}
-            slot={confrontSlot}
             onClose={() => setMobileModifyOpen(false)}
           />
         )}
@@ -1390,73 +1284,18 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
               {canModify ? (
                 <>
                   <p className="hint">
-                    Escolha <strong>uma</strong> ação (facção, objetivo ou habilidade conquistada):
+                    Use <strong>uma habilidade de cada origem</strong> (facção, objetivo disputado e
+                    objetivos conquistados), na ordem que preferir:
                   </p>
-                  {myModifiable.map(({ att, idx }) => {
-                    const base = MILITARY_BY_ID[att.cardId];
-                    const curType: MilitaryType = att.typeOverride ?? base.type;
-                    const curValue = base.value + att.valueMod;
-
-                    const canPlus = validateModify(G, playerID, att, confrontSlot!, 'plus');
-                    const canMinus = validateModify(G, playerID, att, confrontSlot!, 'minus');
-                    const typeTargets = MILITARY_TYPES.filter(
-                      (t) => t !== curType && validateModify(G, playerID, att, confrontSlot!, 'type', t),
-                    );
-                    const valueTargets = allValues.filter(
-                      (v) => v !== curValue && validateSetValue(G, playerID, att, confrontSlot!, v),
-                    );
-                    const canSwap = me.hand.length > 0
-                      && G.players[playerID].objectivesWon.includes('obj_10');
-                    const handOptions = canSwap
-                      ? me.hand.filter((id: string) => validateSwap(G, playerID, att, confrontSlot!, id))
-                      : [];
-                    if (!canPlus && !canMinus && typeTargets.length === 0 && valueTargets.length === 0 && handOptions.length === 0) {
-                      return null;
-                    }
-                    return (
-                      <div className="mod-row" key={idx}>
-                        <img src={base.image} alt={base.name} className="card-mini" draggable={false} />
-                        <div className="mod-buttons">
-                          {canPlus && <button onClick={() => moves.modifyCard(idx, 'plus')}>+1</button>}
-                          {canMinus && <button onClick={() => moves.modifyCard(idx, 'minus')}>−1</button>}
-                          {typeTargets.map((t) => (
-                            <button key={t} onClick={() => moves.modifyCard(idx, 'type', t)}>
-                              → {TYPE_LABEL[t]}
-                            </button>
-                          ))}
-                          {valueTargets.length > 0 && (
-                            <select
-                              value=""
-                              onChange={(e) => {
-                                const v = Number(e.target.value);
-                                if (v) moves.setCardValue(idx, v);
-                              }}
-                              style={{ gridColumn: '1 / -1', marginTop: 2 }}
-                            >
-                              <option value="">= Valor…</option>
-                              {valueTargets.map((v) => <option key={v} value={v}>{v}</option>)}
-                            </select>
-                          )}
-                          {handOptions.length > 0 && (
-                            <select
-                              value=""
-                              onChange={(e) => {
-                                const id = e.target.value;
-                                if (id) moves.swapWithHand(idx, id);
-                              }}
-                              style={{ gridColumn: '1 / -1', marginTop: 2 }}
-                            >
-                              <option value="">↻ Trocar por…</option>
-                              {handOptions.map((id: string) => (
-                                <option key={id} value={id}>{MILITARY_BY_ID[id].name}</option>
-                              ))}
-                            </select>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <button onClick={() => moves.passModify()}>Não modificar</button>
+                  <div className="mod-list">
+                    <AbilityOptions
+                      G={G}
+                      playerID={playerID}
+                      onUse={(action) => moves.useAbility(action)}
+                      classes={{ row: 'mod-row', image: 'card-mini', options: 'mod-buttons' }}
+                    />
+                  </div>
+                  <button onClick={() => moves.passModify()}>Concluir</button>
                 </>
               ) : <p className="hint">Aguardando os demais jogadores…</p>}
             </section>
@@ -1526,7 +1365,7 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
         </aside>
       </main>
 
-      <div className="hand-dock">
+      <div className={`hand-dock ${isModify ? 'lowered' : ''}`}>
         <div className="hand-label">
           <span>Minha mão</span>
           {stepHint && <span className="hand-hint">{stepHint}</span>}

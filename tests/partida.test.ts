@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client } from 'boardgame.io/client';
+import { availableAbilities } from '../src/game/abilities';
 import { createDiesel, isStuck, totalPlayers } from '../src/game/game';
 import type { GameOptions, GameState } from '../src/game/types';
 
@@ -63,9 +64,9 @@ function playGame(options: GameOptions, seed: number) {
       }
     } else if (me.isAutoma) m.autoModify();
     else {
-      const mine = G.battlefield.find((s) => s.objectiveId === G.pendingConfront)!
-        .attachments.findIndex((a) => a.playerId === pid);
-      m.modifyCard(mine, pick(2) ? 'plus' : 'minus');
+      // Usa habilidades enquanto houver e às vezes conclui antes.
+      const actions = availableAbilities(G, pid, G.pendingConfront!);
+      if (pick(4)) m.useAbility(actions[pick(actions.length)]);
       if (client.getState()!._stateID === before) m.passModify();
     }
     if (client.getState()!._stateID === before) {

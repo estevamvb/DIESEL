@@ -1061,3 +1061,32 @@ button:disabled {
     overflow-y: auto;
   }
 }
+
+/* Habilidades agrupadas por origem (facção, objetivo disputado, conquistados) */
+.ability-group {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.ability-source {
+  grid-column: 1 / -1;
+  width: 100%;
+  font-size: var(--fs-xs);
+  color: var(--parchment-dim);
+}
+.ability-group .ability-source { color: var(--brass-bright); }
+.ability-group button { width: auto; margin-top: 0; }
+
+.mod-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.5rem 1rem;
+}
+.reinforce-actions .ability-group button { margin-top: 0; }
+
+/* Nas Modificações a mão recua, para não cobrir o painel de habilidades. */
+.hand-dock { transition: transform var(--t-base) ease; }
+.hand-dock.lowered { transform: translate(-50%, 70%); }
+.hand-dock.lowered:hover { transform: translateX(-50%); }

@@ -115,6 +115,8 @@ export interface GameState {
   reinforcePassed: string[];
   modifyQueue: string[];
   modifyDone: string[];
+  /** Origens de habilidade já usadas por cada jogador no confronto atual. */
+  abilitiesUsed: Record<string, string[]>;
   resumeFrom: string | null;
   lastConfront: ConfrontResult | null;
   gameOver: boolean;

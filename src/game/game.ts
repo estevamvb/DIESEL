@@ -7,34 +7,27 @@ import type {
   ConfrontResult,
   GameOptions,
   GameState,
-  MilitaryType,
   PlayerState,
 } from './types';
 import {
   FACTIONS,
-  FACTION_BY_ID,
-  MILITARY_BY_ID,
   MILITARY_CARDS,
   OBJECTIVE_BY_ID,
   OBJECTIVE_CARDS,
 } from './data';
 import {
-  MAX_VALUE,
-  MILITARY_TYPES,
-  MIN_VALUE,
-  compareScore,
   handStrategyLevel,
   scoreAttachments,
-  wrapValue,
 } from './combos';
 import {
   HAND_SIZE,
-  objectiveEffects,
   conflictThreshold,
   isCardForbidden,
   handSizeFor,
   isStuck,
 } from './rules';
+import { applyAbility, availableAbilities, bestAbilities } from './abilities';
+import type { AbilityAction } from './abilities';
 import { pickMarketCardIndex, shouldReinforce } from './automa';
 
 export {
@@ -51,8 +44,6 @@ const MARKET_SIZE = 3;
 const OBJECTIVE_DECK_SIZE = 7;
 
 type Rng = { Shuffle: <T>(deck: T[]) => T[]; Number: () => number };
-type ModMode = 'plus' | 'minus' | 'type';
-interface Modification { mode: ModMode; newType?: MilitaryType }
 
 export function totalPlayers(o: GameOptions): number {
   return o.solo ? 1 + o.automas : o.numPlayers;
@@ -97,147 +88,16 @@ function pendingSlot(G: GameState): BattlefieldSlot | undefined {
   return G.battlefield.find((s) => s.objectiveId === G.pendingConfront);
 }
 
-function currentType(att: Attachment): MilitaryType | null {
-  const base = MILITARY_BY_ID[att.cardId];
-  if (!base) return null;
-  return att.typeOverride ?? base.type;
-}
-
-function currentValue(att: Attachment): number | null {
-  const base = MILITARY_BY_ID[att.cardId];
-  if (!base) return null;
-  return base.value + att.valueMod;
-}
-
-/* ------------------------------------------------------------------ */
-/* Validação                                                           */
-/* ------------------------------------------------------------------ */
-
-export function validateModify(
-  G: GameState,
-  pid: string,
-  att: Attachment,
-  slot: BattlefieldSlot,
-  mode: ModMode,
-  newType?: MilitaryType,
-): boolean {
-  const base = MILITARY_BY_ID[att.cardId];
-  if (!base) return false;
-  const type = currentType(att)!;
-  const value = currentValue(att)!;
-
-  if (G.options.asymmetric) {
-    const bonus = FACTION_BY_ID[G.players[pid].factionId].bonusType;
-    if (type === bonus) {
-      if (mode === 'plus' || mode === 'minus') return true;
-      if (mode === 'type' && newType && newType !== type) return true;
-    }
-  }
-
-  for (const eff of objectiveEffects(slot.objectiveId)) {
-    if (eff.kind === 'valueAdjust' && type === eff.type) {
-      if (mode === 'plus' || mode === 'minus') return true;
-    }
-    if (eff.kind === 'typeChange' && type === eff.type) {
-      const withinLimit = eff.maxValue === undefined || value <= eff.maxValue;
-      if (withinLimit && mode === 'type' && newType && newType !== type) return true;
-    }
-  }
-
-  if (G.players[pid].objectivesWon.includes('obj_09')) {
-    if (mode === 'type' && newType && newType !== type) return true;
-  }
-  return false;
-}
-
-export function validateSetValue(
-  G: GameState,
-  pid: string,
-  att: Attachment,
-  slot: BattlefieldSlot,
-  targetValue: number,
-): boolean {
-  if (targetValue < MIN_VALUE || targetValue > MAX_VALUE) return false;
-  const type = currentType(att);
-  if (!type) return false;
-
-  for (const eff of objectiveEffects(slot.objectiveId)) {
-    if (eff.kind === 'anyValue' && type === eff.type) return true;
-  }
-  if (G.players[pid].objectivesWon.includes('obj_08') && type === 'heroi') return true;
-  return false;
-}
-
-export function validateSwap(
-  G: GameState,
-  pid: string,
-  _att: Attachment,
-  slot: BattlefieldSlot,
-  newCardId: string,
-): boolean {
-  if (!G.players[pid].objectivesWon.includes('obj_10')) return false;
-  if (!G.players[pid].hand.includes(newCardId)) return false;
-  const newBase = MILITARY_BY_ID[newCardId];
-  if (!newBase) return false;
-  if (isCardForbidden(newCardId, slot.objectiveId)) return false;
-  return true;
-}
-
-/* ------------------------------------------------------------------ */
-/* Aplicação de modificação                                            */
-/* ------------------------------------------------------------------ */
-
-function applyModification(att: Attachment, mod: Modification): boolean {
-  const base = MILITARY_BY_ID[att.cardId];
-  if (!base) return false;
-  const currentValue_ = base.value + att.valueMod;
-  const currentType_ = att.typeOverride ?? base.type;
-
-  // Manual 3.0: "+1" no 10 vira 1 e "-1" no 1 vira 10.
-  if (mod.mode === 'plus' || mod.mode === 'minus') {
-    const next = wrapValue(currentValue_, mod.mode === 'plus' ? 1 : -1);
-    att.valueMod = next - base.value;
-    return true;
-  }
-  if (!mod.newType || !MILITARY_TYPES.includes(mod.newType) || mod.newType === currentType_) {
-    return false;
-  }
-  att.typeOverride = mod.newType;
-  return true;
-}
-
 /* ------------------------------------------------------------------ */
 /* Elegibilidade para a fase de modificação                            */
 /* ------------------------------------------------------------------ */
 
-function canModify(G: GameState, pid: string, slot: BattlefieldSlot): boolean {
-  const mine = slot.attachments.filter((a) => a.playerId === pid);
-  if (mine.length === 0) return false;
-
-  if (G.options.asymmetric) {
-    const bonus = FACTION_BY_ID[G.players[pid].factionId].bonusType;
-    if (mine.some((a) => currentType(a) === bonus)) return true;
-  }
-
-  for (const eff of objectiveEffects(slot.objectiveId)) {
-    if (eff.kind === 'valueAdjust' || eff.kind === 'anyValue') {
-      if (mine.some((a) => currentType(a) === eff.type)) return true;
-    }
-    if (eff.kind === 'typeChange') {
-      if (mine.some((a) => {
-        const t = currentType(a);
-        const v = currentValue(a);
-        return t === eff.type && v !== null && (eff.maxValue === undefined || v <= eff.maxValue);
-      })) return true;
-    }
-  }
-
-  const won = G.players[pid].objectivesWon;
-  if (won.includes('obj_08') && mine.some((a) => currentType(a) === 'heroi')) return true;
-  if (won.includes('obj_09') && mine.length > 0) return true;
-  if (!G.players[pid].isAutoma && won.includes('obj_10') && mine.length > 0 && G.players[pid].hand.length > 0) return true;
-
-  return false;
+/** Usa a habilidade e marca sua origem como gasta neste confronto. */
+function spendAbility(G: GameState, pid: string, slot: BattlefieldSlot, action: AbilityAction) {
+  const me = G.players[pid];
+  me.hand = applyAbility(slot.attachments[action.attIndex], me.hand, action);
+  (G.abilitiesUsed[pid] ??= []).push(action.source);
+  refreshHandLevel(G, pid);
 }
 
 function eligibleModifiers(G: GameState): string[] {
@@ -249,7 +109,7 @@ function eligibleModifiers(G: GameState): string[] {
   const result: string[] = [];
   for (let k = 0; k < n; k++) {
     const pid = String((start + k) % n);
-    if (canModify(G, pid, slot)) result.push(pid);
+    if (availableAbilities(G, pid, slot.objectiveId).length > 0) result.push(pid);
   }
   return result;
 }
@@ -331,6 +191,7 @@ function resolveConfront(G: GameState, numPlayers: number) {
     G.reinforcePassed = [];
     G.modifyQueue = [];
     G.modifyDone = [];
+    G.abilitiesUsed = {};
     G.hasAdvanced = false;
   };
 
@@ -483,7 +344,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
         militaryDeck, militaryDiscard: [], market, objectiveDeck, battlefield,
         firstPlayer: '0', automaSlot, hasAdvanced: false,
         pendingConfront: null, confrontTriggeredBy: null,
-        reinforcePassed: [], modifyQueue: [], modifyDone: [],
+        reinforcePassed: [], modifyQueue: [], modifyDone: [], abilitiesUsed: {},
         resumeFrom: null, lastConfront: null, gameOver: false, winnerId: null,
       };
     },
@@ -745,6 +606,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
             slot?.attachments.forEach((a) => { a.revealed = true; });
             G.modifyQueue = queue;
             G.modifyDone = [];
+            G.abilitiesUsed = {};
           } else {
             resolveConfront(G, ctx.numPlayers);
           }
@@ -758,72 +620,25 @@ export function createDiesel(options: GameOptions): Game<GameState> {
             first: ({ G }) => Number(G.modifyQueue[0]),
             next: ({ G }) => Number(G.modifyQueue[G.modifyDone.length] ?? G.modifyQueue[0]),
           },
-          minMoves: 1,
-          maxMoves: 1,
+          // O jogador pode usar várias habilidades antes de concluir.
+          endIf: ({ G, ctx }) => G.modifyDone.includes(ctx.currentPlayer),
         },
         moves: {
-          modifyCard: {
+          useAbility: {
             client: false,
-            move: ({ G, ctx }, attIndex: number, mode: ModMode, newType?: MilitaryType) => {
+            move: ({ G, ctx }, action: AbilityAction) => {
               const pid = ctx.currentPlayer;
-              if (!G.pendingConfront) return INVALID_MOVE;
-              if (!G.modifyQueue.includes(pid)) return INVALID_MOVE;
-              if (G.modifyDone.includes(pid)) return INVALID_MOVE;
-              if (G.players[pid].isAutoma) return INVALID_MOVE;
-
               const slot = pendingSlot(G);
-              const att = slot?.attachments[attIndex];
-              if (!att || att.playerId !== pid) return INVALID_MOVE;
+              if (!slot || !action || G.players[pid].isAutoma) return INVALID_MOVE;
+              if (!G.modifyQueue.includes(pid) || G.modifyDone.includes(pid)) return INVALID_MOVE;
 
-              if (!validateModify(G, pid, att, slot!, mode, newType)) return INVALID_MOVE;
-              if (!applyModification(att, { mode, newType })) return INVALID_MOVE;
-              G.modifyDone.push(pid);
-            },
-          },
+              const same = (a: AbilityAction) =>
+                Object.entries(a).every(([k, v]) => action[k as keyof AbilityAction] === v);
+              const allowed = availableAbilities(G, pid, slot.objectiveId).find(same);
+              if (!allowed) return INVALID_MOVE;
 
-          setCardValue: {
-            client: false,
-            move: ({ G, ctx }, attIndex: number, targetValue: number) => {
-              const pid = ctx.currentPlayer;
-              if (!G.pendingConfront) return INVALID_MOVE;
-              if (!G.modifyQueue.includes(pid)) return INVALID_MOVE;
-              if (G.modifyDone.includes(pid)) return INVALID_MOVE;
-              if (G.players[pid].isAutoma) return INVALID_MOVE;
-
-              const slot = pendingSlot(G);
-              const att = slot?.attachments[attIndex];
-              if (!att || att.playerId !== pid) return INVALID_MOVE;
-              if (!validateSetValue(G, pid, att, slot!, targetValue)) return INVALID_MOVE;
-
-              const base = MILITARY_BY_ID[att.cardId];
-              att.valueMod = targetValue - base.value;
-              G.modifyDone.push(pid);
-            },
-          },
-
-          swapWithHand: {
-            client: false,
-            move: ({ G, ctx }, attIndex: number, newCardId: string) => {
-              const pid = ctx.currentPlayer;
-              if (!G.pendingConfront) return INVALID_MOVE;
-              if (!G.modifyQueue.includes(pid)) return INVALID_MOVE;
-              if (G.modifyDone.includes(pid)) return INVALID_MOVE;
-              if (G.players[pid].isAutoma) return INVALID_MOVE;
-
-              const slot = pendingSlot(G);
-              const att = slot?.attachments[attIndex];
-              if (!att || att.playerId !== pid) return INVALID_MOVE;
-              if (!validateSwap(G, pid, att, slot!, newCardId)) return INVALID_MOVE;
-
-              const me = G.players[pid];
-              me.hand = me.hand.filter((id) => id !== newCardId);
-              me.hand.push(att.cardId);
-              att.cardId = newCardId;
-              att.valueMod = 0;
-              att.typeOverride = null;
-              att.revealed = true;
-              refreshHandLevel(G, pid);
-              G.modifyDone.push(pid);
+              spendAbility(G, pid, slot, allowed);
+              if (availableAbilities(G, pid, slot.objectiveId).length === 0) G.modifyDone.push(pid);
             },
           },
 
@@ -849,81 +664,8 @@ export function createDiesel(options: GameOptions): Game<GameState> {
 
               const slot = pendingSlot(G);
               if (!slot) return INVALID_MOVE;
-              const mine = slot.attachments.filter((a) => a.playerId === pid);
-              const me = G.players[pid];
-
-              let bestScore = scoreAttachments(mine);
-              type BestAction =
-                | { kind: 'modify'; att: Attachment; mod: Modification }
-                | { kind: 'setValue'; att: Attachment; value: number }
-                | { kind: 'swap'; att: Attachment; newCardId: string };
-              let bestAction: BestAction | null = null;
-
-              for (const att of mine) {
-                for (const mode of ['plus', 'minus'] as const) {
-                  if (!validateModify(G, pid, att, slot, mode)) continue;
-                  const trial = mine.map((a) => ({ ...a }));
-                  const t = trial[mine.indexOf(att)];
-                  applyModification(t, { mode });
-                  const s = scoreAttachments(trial);
-                  if (compareScore(s, bestScore) > 0) {
-                    bestScore = s;
-                    bestAction = { kind: 'modify', att, mod: { mode } };
-                  }
-                }
-                for (const nt of MILITARY_TYPES) {
-                  if (!validateModify(G, pid, att, slot, 'type', nt)) continue;
-                  const trial = mine.map((a) => ({ ...a }));
-                  const t = trial[mine.indexOf(att)];
-                  applyModification(t, { mode: 'type', newType: nt });
-                  const s = scoreAttachments(trial);
-                  if (compareScore(s, bestScore) > 0) {
-                    bestScore = s;
-                    bestAction = { kind: 'modify', att, mod: { mode: 'type', newType: nt } };
-                  }
-                }
-                for (let v = MIN_VALUE; v <= MAX_VALUE; v++) {
-                  if (!validateSetValue(G, pid, att, slot, v)) continue;
-                  const trial = mine.map((a) => ({ ...a }));
-                  const t = trial[mine.indexOf(att)];
-                  t.valueMod = v - MILITARY_BY_ID[t.cardId].value;
-                  const s = scoreAttachments(trial);
-                  if (compareScore(s, bestScore) > 0) {
-                    bestScore = s;
-                    bestAction = { kind: 'setValue', att, value: v };
-                  }
-                }
-                if (me.objectivesWon.includes('obj_10')) {
-                  for (const newCardId of me.hand) {
-                    if (!validateSwap(G, pid, att, slot, newCardId)) continue;
-                    const trial = mine.map((a) => ({ ...a }));
-                    const t = trial[mine.indexOf(att)];
-                    t.cardId = newCardId;
-                    t.valueMod = 0;
-                    t.typeOverride = null;
-                    const s = scoreAttachments(trial);
-                    if (compareScore(s, bestScore) > 0) {
-                      bestScore = s;
-                      bestAction = { kind: 'swap', att, newCardId };
-                    }
-                  }
-                }
-              }
-
-              if (bestAction) {
-                if (bestAction.kind === 'modify') {
-                  applyModification(bestAction.att, bestAction.mod);
-                } else if (bestAction.kind === 'setValue') {
-                  const base = MILITARY_BY_ID[bestAction.att.cardId];
-                  bestAction.att.valueMod = bestAction.value - base.value;
-                } else if (bestAction.kind === 'swap') {
-                  me.hand = me.hand.filter((id) => id !== bestAction.newCardId);
-                  me.hand.push(bestAction.att.cardId);
-                  bestAction.att.cardId = bestAction.newCardId;
-                  bestAction.att.valueMod = 0;
-                  bestAction.att.typeOverride = null;
-                  refreshHandLevel(G, pid);
-                }
+              for (const action of bestAbilities(G, pid, slot.objectiveId)) {
+                spendAbility(G, pid, slot, action);
               }
               G.modifyDone.push(pid);
             },

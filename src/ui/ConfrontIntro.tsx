@@ -87,8 +87,8 @@ export default function ConfrontIntro({ G, onContinue }: Props) {
             </ol>
 
             <p className="ci-note">
-              Entre os Reforços e o Confronto, quem tiver vantagem de facção, efeito do objetivo
-              ou habilidade conquistada poderá ajustar uma carta. Empates: vence a maior soma de
+              Entre os Reforços e o Confronto, as habilidades se somam: cada jogador pode usar
+              uma vez a vantagem da facção, o efeito do objetivo disputado e cada habilidade conquistada. Empates: vence a maior soma de
               valores; persistindo, o jogador mais distante do primeiro jogador no sentido horário.
             </p>
 

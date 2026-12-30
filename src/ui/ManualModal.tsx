@@ -206,6 +206,11 @@ export default function ManualModal({ onClose }: Props) {
                 Persistindo, vence o mais distante do Primeiro Jogador em sentido horário.
               </li>
               <li>
+                <strong>Habilidades no Confronto:</strong> facção, objetivo disputado e objetivos
+                conquistados <strong>se somam</strong>. Cada um pode ser usado uma vez por
+                confronto, em uma unidade, na ordem que o jogador escolher.
+              </li>
+              <li>
                 <strong>Habilidades +1 e −1:</strong> “+1” em uma carta 10 a torna 1, e
                 “−1” em uma carta 1 a torna 10.
               </li>

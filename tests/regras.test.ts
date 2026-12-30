@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { bestScoreFromCards, wrapValue } from '../src/game/combos';
 import type { CardLike } from '../src/game/combos';
 import { OBJECTIVE_BY_ID } from '../src/game/data';
-import { rankPlayers, validateModify, validateSetValue } from '../src/game/game';
-import type { Attachment, GameState, MilitaryType } from '../src/game/types';
+import { availableAbilities, bestAbilities } from '../src/game/abilities';
+import { rankPlayers } from '../src/game/game';
+import type { GameState, MilitaryType } from '../src/game/types';
 
 const TYPES: Record<string, MilitaryType> = {
   T: 'terrestre', A: 'aereo', M: 'maritimo', H: 'heroi',
@@ -47,19 +48,79 @@ describe('Habilidades', () => {
     expect(wrapValue(5, 1)).toBe(6);
   });
 
-  const montanha = Object.values(OBJECTIVE_BY_ID).find((o) => o.name === 'Base da Montanha')!;
-  const G = {
-    options: { asymmetric: false },
-    players: { '0': { objectivesWon: [] } },
-  } as unknown as GameState;
-  const att: Attachment = {
-    playerId: '0', cardId: 'H5', revealed: true, valueMod: 0, typeOverride: null,
-  };
+  /** Confronto do jogador 0; por padrão, Nova América (bônus marítimo). */
+  const confront = (
+    objectiveId: string,
+    cardIds: string[],
+    extra: { won?: string[]; hand?: string[]; used?: string[]; asymmetric?: boolean } = {},
+  ) => ({
+    options: { asymmetric: extra.asymmetric ?? false },
+    players: {
+      '0': { factionId: 'nova_america', objectivesWon: extra.won ?? [], hand: extra.hand ?? [] },
+    },
+    abilitiesUsed: { '0': extra.used ?? [] },
+    battlefield: [{
+      objectiveId,
+      attachments: cardIds.map((cardId) => ({
+        playerId: '0', cardId, revealed: true, valueMod: 0, typeOverride: null,
+      })),
+    }],
+  }) as unknown as GameState;
+  const objective = (name: string) =>
+    Object.values(OBJECTIVE_BY_ID).find((o) => o.name === name)!.id;
+  const SUBMARINA = objective('Base Submarina');
+  const DESERTO = objective('Base do Deserto');
+  const MONTANHA = objective('Base da Montanha');
+  const REATOR = objective('Ultra Reator');
+  const ARMADURA = objective('Armadura Mecanizada');
+  const CONTROLADOR = objective('Controlador Temporal');
 
   it('Base da Montanha muda o tipo do Herói, não o valor', () => {
-    const slot = { objectiveId: montanha.id, attachments: [att] };
-    expect(validateModify(G, '0', att, slot, 'type', 'aereo')).toBe(true);
-    expect(validateSetValue(G, '0', att, slot, 9)).toBe(false);
+    const actions = availableAbilities(confront(MONTANHA, ['H5']), '0', MONTANHA);
+    expect(actions.map((a) => a.kind)).toEqual(['type', 'type', 'type']);
+  });
+
+  it('facção, objetivo disputado e conquistados são origens separadas', () => {
+    const G = confront(SUBMARINA, ['M5', 'H2'], { won: [REATOR, ARMADURA], asymmetric: true });
+    const sources = new Set(availableAbilities(G, '0', SUBMARINA).map((a) => a.source));
+    expect(sources).toEqual(new Set(['faccao', 'disputado', REATOR, ARMADURA]));
+  });
+
+  it('cada origem vale uma vez por confronto', () => {
+    const G = confront(SUBMARINA, ['M5'], { asymmetric: true, used: ['disputado'] });
+    expect(availableAbilities(G, '0', SUBMARINA).every((a) => a.source === 'faccao')).toBe(true);
+  });
+
+  it('sem facções assimétricas, a facção não dá habilidade', () => {
+    expect(availableAbilities(confront(DESERTO, ['M5']), '0', DESERTO)).toEqual([]);
+  });
+
+  it('a troca com a mão respeita a restrição do objetivo', () => {
+    const G = confront(DESERTO, ['T5'], { won: [CONTROLADOR], hand: ['M3', 'A3'] });
+    expect(availableAbilities(G, '0', DESERTO)).toEqual([
+      { source: CONTROLADOR, attIndex: 0, kind: 'swap', cardId: 'A3' },
+    ]);
+  });
+
+  it('o Autômato soma habilidades quando uma só não basta', () => {
+    // M3 M5 M7 só vira a sequência M4 M5 M6 com as duas origens.
+    const G = confront(SUBMARINA, ['M3', 'M5', 'M7'], { asymmetric: true });
+    const path = bestAbilities(G, '0', SUBMARINA);
+    expect(path.map((a) => a.source).sort()).toEqual(['disputado', 'faccao']);
+  });
+
+  it('o Autômato não gasta habilidades que não ajudam', () => {
+    const G = confront(DESERTO, ['T8', 'T9', 'T10'], { won: [REATOR] });
+    expect(bestAbilities(G, '0', DESERTO)).toEqual([]);
+  });
+
+  it('a busca do Autômato é rápida com todas as origens', () => {
+    const G = confront(MONTANHA, ['H2', 'M5', 'T9', 'H7'], {
+      won: [REATOR, ARMADURA, CONTROLADOR], hand: ['A1', 'A4', 'T3', 'M8'], asymmetric: true,
+    });
+    const t = performance.now();
+    expect(bestAbilities(G, '0', MONTANHA).length).toBeGreaterThan(0);
+    expect(performance.now() - t).toBeLessThan(1500);
   });
 });
 
