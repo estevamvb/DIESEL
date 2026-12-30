@@ -163,7 +163,7 @@ function AttachmentsByPlayer({
                 const base = hidden ? null : MILITARY_BY_ID[att.cardId];
                 const src = base ? base.image : CARD_BACKS.military;
                 const mods: string[] = [];
-                if (base && att.valueMod) mods.push(att.valueMod > 0 ? '+1' : '−1');
+                if (base && att.valueMod) mods.push(`= ${base.value + att.valueMod}`);
                 if (base && att.typeOverride) {
                   mods.push(`→${TYPE_LABEL[att.typeOverride as MilitaryType]?.slice(0, 3)}`);
                 }
@@ -272,6 +272,9 @@ function MobileMarketModal({
   );
 }
 
+/** Converte a opção de reposição da mão em índice do Mercado (deck = undefined). */
+const refillIndex = (v: string) => (v === 'deck' ? undefined : Number(v));
+
 function MobileReinforceModal({
   G, moves, playerID, onClose,
 }: {
@@ -281,6 +284,7 @@ function MobileReinforceModal({
   onClose: () => void;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
+  const [refill, setRefill] = useState('deck');
   const me = G.players[playerID];
   const contested = G.pendingConfront ? OBJECTIVE_BY_ID[G.pendingConfront] : null;
 
@@ -308,11 +312,20 @@ function MobileReinforceModal({
             </div>
           ))}
         </div>
+        <label className="mob-hint">
+          Repor a mão com:{' '}
+          <select value={refill} onChange={(e) => setRefill(e.target.value)}>
+              <option value="deck">Topo do deck</option>
+              {G.market.map((id: string, i: number) => (
+                <option key={id} value={i}>Mercado: {MILITARY_BY_ID[id].name}</option>
+              ))}
+          </select>
+        </label>
         <button
           className="mob-btn mob-btn-primary"
           disabled={!picked}
           onClick={() => {
-            if (picked) { moves.reinforceCard(picked); onClose(); }
+            if (picked) { moves.reinforceCard(picked, refillIndex(refill)); onClose(); }
           }}
         >
           {picked ? `Reforçar com ${MILITARY_BY_ID[picked].name}` : 'Escolha uma carta'}
@@ -515,6 +528,7 @@ function MobilePlayersModal({
 
 function Board({ G, ctx, moves, playerID, onExit }: any) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [refill, setRefill] = useState('deck');
   const [banner, setBanner] = useState<BannerData | null>(null);
   const bannerTimer = useRef<number | undefined>(undefined);
   const prevPhaseRef = useRef<string>(ctx.phase);
@@ -763,7 +777,7 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
     isMyTurn && isModify &&
     G.modifyQueue.includes(playerID) &&
     !G.modifyDone.includes(playerID);
-  // Manual 2.0 — "ficar sem jogada": precisa comprar do deck até obter
+  // Manual 3.0 — "ficar sem jogada": precisa comprar do deck até obter
   // uma carta jogável. Só relevante no início do turno (ainda sem Avanço).
   const stuckAtStart =
     isMyTurn && isPlay && !hasAdvanced && !G.pendingConfront &&
@@ -871,14 +885,20 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
   };
 
   const handleReinforce = (cardId: string) => {
-    const deckHasCards = G.militaryDeck.length + G.militaryDiscard.length > 0;
+    const marketIndex = refillIndex(refill);
+    const refillFromDeck = marketIndex === undefined
+      && G.militaryDeck.length + G.militaryDiscard.length > 0;
     runFlight({
       fromEl: document.querySelector(`[data-card-id="${cardId}"]`),
       src: MILITARY_BY_ID[cardId].image,
       to: G.pendingConfront ? slotTarget(G.pendingConfront) : null,
       swapTo: CARD_BACKS.military,
-      refillFrom: deckHasCards ? document.querySelector('[data-deck] img') : null,
-      commit: () => { moves.reinforceCard(cardId); clearSelection(); },
+      refillFrom: refillFromDeck ? document.querySelector('[data-deck] img') : null,
+      commit: () => {
+        moves.reinforceCard(cardId, marketIndex);
+        setRefill('deck');
+        clearSelection();
+      },
     });
   };
 
@@ -1289,6 +1309,15 @@ function Board({ G, ctx, moves, playerID, onExit }: any) {
               {canReinforce ? (
                 <>
                   <p className="hint">Escolha uma carta na mão, então:</p>
+                  <label className="hint">
+                    Repor a mão com:{' '}
+                    <select value={refill} onChange={(e) => setRefill(e.target.value)}>
+              <option value="deck">Topo do deck</option>
+              {G.market.map((id: string, i: number) => (
+                <option key={id} value={i}>Mercado: {MILITARY_BY_ID[id].name}</option>
+              ))}
+                    </select>
+                  </label>
                   <button disabled={!selected} onClick={() => { if (selected) handleReinforce(selected); }}>
                     Reforçar com {selected ? MILITARY_BY_ID[selected].name : '…'}
                   </button>

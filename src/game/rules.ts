@@ -44,7 +44,7 @@ export function handSizeFor(G: GameState, pid: string): number {
 
 /**
  * O jogador está impedido de jogar QUALQUER carta da mão em QUALQUER
- * slot? (manual 2.0 — "Outras regras": quem fica sem jogada compra do deck
+ * slot? (manual 3.0 — "Outras regras": quem fica sem jogada compra do deck
  * até obter uma carta jogável).
  *
  * Considera:

@@ -25,6 +25,7 @@ import {
   compareScore,
   handStrategyLevel,
   scoreAttachments,
+  wrapValue,
 } from './combos';
 import {
   HAND_SIZE,
@@ -128,16 +129,14 @@ export function validateModify(
   if (G.options.asymmetric) {
     const bonus = FACTION_BY_ID[G.players[pid].factionId].bonusType;
     if (type === bonus) {
-      if (mode === 'plus' && value < MAX_VALUE) return true;
-      if (mode === 'minus' && value > MIN_VALUE) return true;
+      if (mode === 'plus' || mode === 'minus') return true;
       if (mode === 'type' && newType && newType !== type) return true;
     }
   }
 
   for (const eff of objectiveEffects(slot.objectiveId)) {
     if (eff.kind === 'valueAdjust' && type === eff.type) {
-      if (mode === 'plus' && value < MAX_VALUE) return true;
-      if (mode === 'minus' && value > MIN_VALUE) return true;
+      if (mode === 'plus' || mode === 'minus') return true;
     }
     if (eff.kind === 'typeChange' && type === eff.type) {
       const withinLimit = eff.maxValue === undefined || value <= eff.maxValue;
@@ -194,14 +193,10 @@ function applyModification(att: Attachment, mod: Modification): boolean {
   const currentValue_ = base.value + att.valueMod;
   const currentType_ = att.typeOverride ?? base.type;
 
-  if (mod.mode === 'plus') {
-    if (currentValue_ + 1 > MAX_VALUE) return false;
-    att.valueMod += 1;
-    return true;
-  }
-  if (mod.mode === 'minus') {
-    if (currentValue_ - 1 < MIN_VALUE) return false;
-    att.valueMod -= 1;
+  // Manual 3.0: "+1" no 10 vira 1 e "-1" no 1 vira 10.
+  if (mod.mode === 'plus' || mod.mode === 'minus') {
+    const next = wrapValue(currentValue_, mod.mode === 'plus' ? 1 : -1);
+    att.valueMod = next - base.value;
     return true;
   }
   if (!mod.newType || !MILITARY_TYPES.includes(mod.newType) || mod.newType === currentType_) {
@@ -283,9 +278,9 @@ export interface Standing {
 }
 
 /**
- * Classificação por PV; desempates (manual 2.0):
- *   1º — jogador mais distante do Primeiro Jogador no sentido horário
- *   2º — maior nível de estratégia entre as cartas da mão (`handLevel`)
+ * Classificação por PV; desempates (manual 3.0):
+ *   1º — maior nível de estratégia entre as cartas da mão (`handLevel`)
+ *   2º — jogador mais distante do Primeiro Jogador no sentido horário
  */
 export function rankPlayers(
   G: Pick<GameState, 'players' | 'firstPlayer'>,
@@ -302,9 +297,8 @@ export function rankPlayers(
     }))
     .sort((a, b) => {
       if (b.pv !== a.pv) return b.pv - a.pv;
-      const d = distance(b.playerId) - distance(a.playerId);
-      if (d !== 0) return d;
-      return b.handLevel - a.handLevel;
+      if (b.handLevel !== a.handLevel) return b.handLevel - a.handLevel;
+      return distance(b.playerId) - distance(a.playerId);
     });
 }
 
@@ -407,7 +401,7 @@ function automaFindCard(
 }
 
 /**
- * Implementa a regra do manual 2.0: compra do topo do deck até obter uma
+ * Implementa a regra do manual 3.0: compra do topo do deck até obter uma
  * carta jogável. Cartas não jogáveis sacadas nesse processo vão para o
  * descarte. Retorna `true` se encontrou uma carta jogável.
  *
@@ -447,6 +441,20 @@ function drawPlayableIntoHand(
     G.militaryDiscard.push(card);
   }
   return false;
+}
+
+/**
+ * Sem espaço na mão não há Recrutamento: o turno segue adiante. Acontece após
+ * um Impedimento, em que o jogador mantém a mão e joga a carta extra sacada.
+ */
+function endTurnIfHandFull(
+  G: GameState,
+  pid: string,
+  events: { endTurn: () => void; setPhase: (phase: string) => void },
+) {
+  if (G.players[pid].hand.length < handSizeFor(G, pid)) return;
+  if (G.pendingConfront) events.setPhase('reinforce');
+  else events.endTurn();
 }
 
 /* ------------------------------------------------------------------ */
@@ -494,7 +502,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
         moves: {
           advance: {
             client: false,
-            move: ({ G, ctx }, cardId: string, objectiveId: string) => {
+            move: ({ G, ctx, events }, cardId: string, objectiveId: string) => {
               const pid = ctx.currentPlayer;
               if (G.hasAdvanced || G.pendingConfront) return INVALID_MOVE;
               const me = G.players[pid];
@@ -520,10 +528,11 @@ export function createDiesel(options: GameOptions): Game<GameState> {
                 G.confrontTriggeredBy = pid;
                 G.reinforcePassed = [];
               }
+              endTurnIfHandFull(G, pid, events);
             },
           },
 
-          /** Manual 2.0 — "ficar sem jogada": compra do deck até achar jogável. */
+          /** Manual 3.0 — "ficar sem jogada": compra do deck até achar jogável. */
           drawPlayable: {
             client: false,
             move: ({ G, ctx, random }) => {
@@ -544,7 +553,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
            */
           skipAdvance: {
             client: false,
-            move: ({ G, ctx }) => {
+            move: ({ G, ctx, events }) => {
               const pid = ctx.currentPlayer;
               if (G.hasAdvanced || G.pendingConfront) return INVALID_MOVE;
               const me = G.players[pid];
@@ -552,6 +561,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
               if (!isStuck(G, pid)) return INVALID_MOVE;
               // deck vazio ou nenhuma carta jogável → pula
               G.hasAdvanced = true;
+              endTurnIfHandFull(G, pid, events);
             },
           },
 
@@ -592,7 +602,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
               const me = G.players[pid];
               if (!me || !me.isAutoma || G.pendingConfront) return INVALID_MOVE;
 
-              // Manual 2.0: automa compra do deck até obter carta jogável
+              // Manual 3.0: automa compra do deck até obter carta jogável
               // quando não tem nenhuma em mão (na prática, ele sempre
               // "compra" para a mão no turno; usamos o mesmo helper).
               if (isStuck(G, pid)) {
@@ -643,7 +653,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
         moves: {
           reinforceCard: {
             client: false,
-            move: ({ G, ctx, random }, cardId: string) => {
+            move: ({ G, ctx, random }, cardId: string, marketIndex?: number) => {
               const pid = ctx.currentPlayer;
               if (!G.pendingConfront) return INVALID_MOVE;
               if (pid === G.confrontTriggeredBy) return INVALID_MOVE;
@@ -655,6 +665,7 @@ export function createDiesel(options: GameOptions): Game<GameState> {
               const slot = pendingSlot(G);
               if (!slot) return INVALID_MOVE;
               if (isCardForbidden(cardId, slot.objectiveId)) return INVALID_MOVE;
+              if (marketIndex !== undefined && !G.market[marketIndex]) return INVALID_MOVE;
 
               slot.attachments.push({
                 playerId: pid, cardId, revealed: false, valueMod: 0, typeOverride: null,
@@ -662,6 +673,13 @@ export function createDiesel(options: GameOptions): Game<GameState> {
               me.hand = me.hand.filter((id) => id !== cardId);
               refreshHandLevel(G, pid);
 
+              // Reposição: carta escolhida no Mercado ou, por padrão, topo do deck.
+              if (marketIndex !== undefined) {
+                const [card] = G.market.splice(marketIndex, 1);
+                me.hand.push(card);
+                const next = drawFromDeck(G, random);
+                if (next) G.market.push(next);
+              }
               const maxHand = handSizeFor(G, pid);
               while (me.hand.length < maxHand) {
                 const next = drawFromDeck(G, random);

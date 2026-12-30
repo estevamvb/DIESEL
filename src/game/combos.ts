@@ -30,7 +30,7 @@ export interface CombatScore {
 }
 
 /**
- * Tabela de Estratégia (manual 2.0):
+ * Tabela de Estratégia (manual 3.0):
  *   1 — Sem estratégia (maior soma)
  *   2 — Ataque sincronizado (1 par)
  *   3 — Múltiplas frentes (3 tipos diferentes)
@@ -61,6 +61,18 @@ export function effectiveCard(
   };
 }
 
+/** Soma `delta` ao valor de forma cíclica: 10 + 1 = 1 e 1 - 1 = 10. */
+export function wrapValue(value: number, delta: number): number {
+  return ((((value - 1 + delta) % MAX_VALUE) + MAX_VALUE) % MAX_VALUE) + 1;
+}
+
+/** 3 valores consecutivos em qualquer ordem, com volta do 10 para o 1. */
+function isSequence(values: number[]): boolean {
+  return values.some(
+    (v) => values.includes(wrapValue(v, 1)) && values.includes(wrapValue(v, 2)),
+  );
+}
+
 /** Melhor nível de combate possível para um conjunto de cartas. */
 export function bestScoreFromCards(cards: CardLike[]): CombatScore {
   const n = cards.length;
@@ -87,7 +99,7 @@ export function bestScoreFromCards(cards: CardLike[]): CombatScore {
           trio[1].type !== trio[2].type;
 
         const sameValue = vals[0] === vals[2];
-        const sequence = vals[1] === vals[0] + 1 && vals[2] === vals[1] + 1;
+        const sequence = isSequence(vals);
 
         // Nível 3 — Múltiplas frentes (3 tipos diferentes)
         if (allDifferentTypes) patterns.push({ mask, level: 3 });
@@ -106,24 +118,29 @@ export function bestScoreFromCards(cards: CardLike[]): CombatScore {
       }
 
   // Melhor combinação de padrões SEM sobreposição de cartas
-  // (manual 2.0, Obs. 1: uma carta só pode compor uma combinação).
-  const solve = (start: number, used: number): number => {
-    let best = 0;
+  // (manual 3.0, Obs. 1: uma carta só pode compor uma combinação).
+  const sum = (levels: number[]) => levels.reduce((s, l) => s + l, 0);
+  const solve = (start: number, used: number): number[] => {
+    let best: number[] = [];
     for (let p = start; p < patterns.length; p++) {
       const { mask, level } = patterns[p];
       if (used & mask) continue;
-      best = Math.max(best, level + solve(p + 1, used | mask));
+      const candidate = [level, ...solve(p + 1, used | mask)];
+      if (sum(candidate) > sum(best)) best = candidate;
     }
     return best;
   };
 
-  const level = solve(0, 0) || 1;
+  const combos = solve(0, 0);
+  const level = sum(combos) || 1;
   const totalValue = cards.reduce((s, c) => s + c.value, 0);
 
   return {
     level,
     totalValue,
-    description: LEVEL_DESC[level] ?? LEVEL_DESC[1],
+    description: combos.length > 0
+      ? combos.map((l) => LEVEL_DESC[l]).join(' + ')
+      : LEVEL_DESC[1],
   };
 }
 
@@ -142,7 +159,7 @@ export function compareScore(a: CombatScore, b: CombatScore): number {
 }
 
 /**
- * Nível de estratégia da mão (para o desempate final do manual 2.0).
+ * Nível de estratégia da mão (para o desempate final do manual 3.0).
  * Usa as cartas da mão como se fossem um conjunto de combate — apenas o
  * `level` importa para o desempate. Retorna 0 se a mão estiver vazia.
  */

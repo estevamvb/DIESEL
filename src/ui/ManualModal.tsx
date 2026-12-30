@@ -133,7 +133,8 @@ export default function ManualModal({ onClose }: Props) {
             <ol>
               <li>
                 <strong>Reforços</strong> — A partir do próximo jogador em sentido horário, cada um pode
-                incluir <strong>+1 carta</strong> da mão no objetivo disputado (ou passar), repondo a mão em seguida.
+                incluir <strong>+1 carta</strong> da mão no objetivo disputado (ou passar), repondo a mão em seguida com uma carta do
+                Mercado ou do topo do deck.
               </li>
               <li>
                 <strong>Confronto</strong> — Todas as cartas são reveladas; cada jogador calcula seu
@@ -180,12 +181,11 @@ export default function ManualModal({ onClose }: Props) {
             <p className="mn-note">
               <strong>Observação 3.</strong> Desempate: (A) maior soma de
               valores; (B) jogador mais distante do Primeiro Jogador em sentido
-              horário; (C) <strong>maior nível de estratégia entre as cartas
-              da mão</strong>.
+              horário.
             </p>
             <p className="mn-note">
-              Combinações que <strong>não compartilham cartas</strong> somam seus níveis — por exemplo,
-              2 pares = nível 4.
+              <strong>Observação 4.</strong> Sequências são <strong>cíclicas</strong>:
+              depois do 10 vem o 1. Exemplos válidos: 9-10-1 e 10-1-2.
             </p>
           </section>
 
@@ -203,6 +203,11 @@ export default function ManualModal({ onClose }: Props) {
                 <strong>Desempate final:</strong> se 2+ jogadores empatarem em
                 PV ao fim da partida, vence o que tiver o{' '}
                 <strong>maior nível de estratégia entre as cartas da mão</strong>.
+                Persistindo, vence o mais distante do Primeiro Jogador em sentido horário.
+              </li>
+              <li>
+                <strong>Habilidades +1 e −1:</strong> “+1” em uma carta 10 a torna 1, e
+                “−1” em uma carta 1 a torna 10.
               </li>
             </ul>
           </section>
@@ -247,7 +252,7 @@ export default function ManualModal({ onClose }: Props) {
 </p>
 <ul>
   <li>Não é preciso conquistar todos os objetivos.</li>
-  <li>O empate segue o critério padrão do manual: mais distante do primeiro jogador em sentido horário.</li>
+  <li>O empate segue o critério padrão do manual: maior nível de estratégia da mão e, persistindo, o mais distante do primeiro jogador em sentido horário.</li>
   <li>Combinável com <em>partida longa</em> e <em>facções assimétricas</em>.</li>
 </ul>
 

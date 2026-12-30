@@ -83,8 +83,8 @@ const OBJECTIVE_FILES: { file: string; name: string; text: string; effects: Obje
   {
     file: '06',
     name: 'Base da Montanha',
-    text: 'Cartas de Heróis podem assumir qualquer valor.',
-    effects: [{ kind: 'anyValue', type: 'heroi' }],
+    text: 'Cartas de Heróis podem assumir qualquer tipo.',
+    effects: [{ kind: 'typeChange', type: 'heroi' }],
   },
   {
     file: 'O7',

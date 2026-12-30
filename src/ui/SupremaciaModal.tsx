@@ -99,7 +99,8 @@ export default function SupremaciaModal({ G, nextPlayer, onContinue }: Props) {
           <p className="sm-note">
             Empate em {ranking[0].pv} PV entre{' '}
             {leaders.map((l) => playerName(G, l.playerId)).join(', ')}. Critério de
-            desempate: o jogador mais distante do Primeiro Jogador, no sentido horário.
+            desempate: maior nível de estratégia entre as cartas da mão; persistindo, o jogador
+            mais distante do Primeiro Jogador, no sentido horário.
           </p>
         )}
 

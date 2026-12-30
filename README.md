@@ -41,6 +41,7 @@ O Vite exibirá no terminal o endereço local para abrir no navegador.
 | `npm run build` | Verifica os tipos TypeScript e gera a versão de produção em `dist/`. |
 | `npm run preview` | Serve localmente a versão de produção já compilada. |
 | `npm run lint` | Executa o Oxlint. |
+| `npm test` | Testa as regras e simula partidas completas. |
 
 Para validar a versão de produção:
 

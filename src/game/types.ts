@@ -67,8 +67,8 @@ export interface PlayerState {
   objectivesWon: string[];
   isAutoma: boolean;
   /**
-   * Nível de estratégia da mão — usado apenas como 2º critério de desempate
-   * final (manual 2.0). Preenchido pelo motor; o `playerView` o exibe mesmo
+   * Nível de estratégia da mão — usado apenas como 1º critério de desempate
+   * final (manual 3.0). Preenchido pelo motor; o `playerView` o exibe mesmo
    * quando a mão está oculta. É atualizado em cada mudança de mão.
    */
   handLevel: number;
